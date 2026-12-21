@@ -1,5 +1,3 @@
-# This is a basic workflow to help you get started with Actions
-
 name: Update Tags
 
 on:
@@ -10,22 +8,30 @@ on:
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
+permissions:
+  contents: write
+
 jobs:
-  # This workflow contains a single job called "build"
-  build:
-    # The type of runner that the job will run on
+  bump:
     runs-on: ubuntu-latest
-
-    # Steps represent a sequence of tasks that will be executed as part of the job
+    outputs:
+      changed: ${{ steps.bump.outputs.changed }}
+      version: ${{ steps.bump.outputs.version }}
     steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
 
-      # Runs a single command using the runners shell
-      - name: Run a one-line script
-        run: ls -lhaR
-
-      # Runs a set of commands using the runners shell
-      - name: Run a multi-line script
+      - name: Bump VERSION to the latest upstream release
+        id: bump
         run: ./update-tags.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # A tag pushed with the workflow token does not trigger other workflows,
+  # so the image is built and pushed from here.
+  build:
+    needs: bump
+    if: needs.bump.outputs.changed == 'true'
+    uses: ./.github/workflows/docker-build-and-push.yml
+    with:
+      version: ${{ needs.bump.outputs.version }}
+    secrets: inherit

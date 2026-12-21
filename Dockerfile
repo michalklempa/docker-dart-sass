@@ -1,11 +1,11 @@
 ARG UPSTREAM_VERSION
 
-FROM debian:bullseye-slim as build
+FROM debian:trixie-slim as build
 ARG UPSTREAM_VERSION
 ADD https://github.com/sass/dart-sass/releases/download/${UPSTREAM_VERSION}/dart-sass-${UPSTREAM_VERSION}-linux-x64.tar.gz /opt/
 RUN tar -C /opt/ -xzvf /opt/dart-sass-${UPSTREAM_VERSION}-linux-x64.tar.gz
 
-FROM debian:bullseye-slim as final
+FROM debian:trixie-slim as final
 ARG BRANCH
 ARG COMMIT
 ARG DATE

@@ -1,6 +1,25 @@
 name: Docker Build and Push
 
 on:
+  # called by Update Tags after a version bump
+  workflow_call:
+    inputs:
+      version:
+        description: Upstream dart-sass version to build (default is the VERSION file)
+        type: string
+        required: false
+        default: ''
+
+  # manual run, also to publish an older version that is missing on Docker Hub
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Upstream dart-sass version to build (default is the VERSION file)
+        type: string
+        required: false
+        default: ''
+
+  # a tag pushed by hand (tags pushed by Update Tags do not trigger this)
   push:
     tags:
       - '*'
@@ -11,23 +30,40 @@ jobs:
 
     steps:
     - name: Checkout Repository
-      uses: actions/checkout@v2
+      uses: actions/checkout@v4
+      with:
+        # called from Update Tags the run starts on the commit before the bump
+        ref: ${{ github.event_name == 'push' && github.ref || 'master' }}
 
-    - name: Read version from VERSION file
+    - name: Resolve version
       id: version
-      run: echo "VERSION=$(cat VERSION)" >> $GITHUB_OUTPUT
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        current=$(cat VERSION)
+        version="${INPUT_VERSION:-$current}"
+        echo "VERSION=${version}" >> "$GITHUB_OUTPUT"
+        # only the version in the VERSION file is the latest, older ones are backfills
+        if [ "${version}" = "${current}" ]; then echo "LATEST=true" >> "$GITHUB_OUTPUT"; else echo "LATEST=false" >> "$GITHUB_OUTPUT"; fi
 
     - name: Login to Docker Hub
-      run: docker login -u ${{ secrets.DOCKERHUB_USERNAME }} -p ${{ secrets.DOCKERHUB_TOKEN }}
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
 
     - name: Build Docker Image
       run: docker build --build-arg UPSTREAM_VERSION=${{ steps.version.outputs.VERSION }} -t michalklempa/dart-sass:${{ steps.version.outputs.VERSION }} .
 
-    - name: Tag as Latest Docker Image
-      run: docker tag michalklempa/dart-sass:${{ steps.version.outputs.VERSION }} michalklempa/dart-sass:latest
+    - name: Smoke test
+      run: |
+        test "$(docker run --rm michalklempa/dart-sass:${{ steps.version.outputs.VERSION }} /opt/dart-sass/sass --version)" = "${{ steps.version.outputs.VERSION }}"
 
     - name: Push Docker Image
       run: docker push michalklempa/dart-sass:${{ steps.version.outputs.VERSION }}
 
-    - name: Push Latest Docker Image
-      run: docker push michalklempa/dart-sass:latest
+    - name: Tag and Push Latest Docker Image
+      if: steps.version.outputs.LATEST == 'true'
+      run: |
+        docker tag michalklempa/dart-sass:${{ steps.version.outputs.VERSION }} michalklempa/dart-sass:latest
+        docker push michalklempa/dart-sass:latest

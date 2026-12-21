@@ -16,7 +16,7 @@ Sass is watching for changes. Press Ctrl-C to stop.
 In our project main folder we can then run some other image to server our web. For example the https://hub.docker.com/r/jekyll/jekyll/.
 
 # Building
-This image is based on debian:buster-slim.
+This image is based on debian:trixie-slim.
 
 Command run by the image:
 ```
